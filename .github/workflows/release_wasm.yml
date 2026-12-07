@@ -1,38 +1,58 @@
-name: Build and Deploy WASM for GitHub Pages
+name: Deploy WebAssembly to GitHub Pages
 
 on:
   push:
-    tags:
-      - '*'
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  build-wasm:
+  build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
 
       - name: Set up Emscripten
         uses: mymindstorm/setup-emsdk@v14
         with:
           version: 3.1.74
 
-      - name: Build WASM
-        run: |
-          make -f Makefile.release.wasm
+      - name: Build WebAssembly bundle
+        run: make -f Makefile.release.wasm
 
-      - name: Prepare Deployment to GitHub Pages
+      - name: Verify WebAssembly outputs
         run: |
-          rm -rf docs
-          mkdir -p docs
-          cp -r dist/web/* docs/
+          set -euo pipefail
+          for f in dist/web/index.html dist/web/landing.css dist/web/favicon.svg dist/web/manifest.json dist/web/robots.txt dist/web/screenshot.png dist/web/play/index.html dist/web/play/main.js dist/web/play/main.wasm dist/web/play/main.data dist/web/play/virtual-pad.css dist/web/play/virtual-pad.js; do
+            test -s "$f"
+          done
+          ls -lh dist/web/ dist/web/play/
 
-      - name: Deploy to GitHub Pages
-        uses: peaceiris/actions-gh-pages@v3
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./docs
-          destination_dir: ./docs
-          publish_branch: gh-pages
-          keep_files: false
+          path: dist/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
