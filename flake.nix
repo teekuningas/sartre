@@ -1,68 +1,91 @@
 {
   description = "Sartre";
+
   inputs = {
     flake-utils.url = "github:numtide/flake-utils";
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
   };
+
   outputs = { self, nixpkgs, flake-utils }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        buildInputs = with pkgs; [
-          emscripten
-          SDL2.dev
+        runtimeLibs = with pkgs; [
+          SDL2
           SDL2_image
-          SDL2_mixer.dev
+          SDL2_mixer
           SDL2_ttf
-          alsa-lib
-          clang-tools
-          gcc
           glew
+          libGL
           xorg.libX11
         ];
-        ldLibraryPath = pkgs.lib.makeLibraryPath buildInputs;
-        cpath = "${pkgs.SDL2.dev}/include/SDL2:${pkgs.SDL2_image}/include/SDL2:${pkgs.SDL2_mixer.dev}/include/SDL2:${pkgs.SDL2_ttf}/include/SDL2";
-        src = ./.;
-      in {
-        formatter = pkgs.nixfmt;
-
-        devShells.default = pkgs.mkShell {
-          buildInputs = buildInputs;
-          LD_LIBRARY_PATH = ldLibraryPath;
-          CPATH = cpath;
-        };
-
-        packages.default = pkgs.stdenv.mkDerivation {
+        audioDlopenLibs = with pkgs; [
+          alsa-lib
+          libpulseaudio
+        ];
+        sdlCpath = pkgs.lib.makeSearchPath "include/SDL2" [
+          pkgs.SDL2.dev
+          pkgs.SDL2_image
+          pkgs.SDL2_mixer.dev
+          pkgs.SDL2_ttf
+        ];
+        sartre = pkgs.stdenv.mkDerivation {
           pname = "sartre";
-          version = "0.1.0";
+          version = "0.43";
+          src = self;
 
-          src = src;
+          nativeBuildInputs = with pkgs; [
+            makeWrapper
+          ];
 
-          buildInputs = buildInputs ++ [ pkgs.makeWrapper ];
+          buildInputs = runtimeLibs;
 
           buildPhase = ''
-            export LD_LIBRARY_PATH=${ldLibraryPath}
-            export CPATH=${cpath}
-            mkdir -p obj
-            make
+            runHook preBuild
+            export CPATH="${sdlCpath}"
+            make -j$NIX_BUILD_CORES main
+            runHook postBuild
           '';
 
           installPhase = ''
-            mkdir -p $out/bin
-            cp main $out/bin/sartre
-            cp -r ${src}/data $out/data
+            runHook preInstall
+            mkdir -p "$out/bin" "$out/libexec" "$out/share/sartre"
+            install -m 755 main "$out/libexec/sartre"
+            cp -r data "$out/share/sartre/"
+            makeWrapper "$out/libexec/sartre" "$out/bin/sartre" \
+              --set SARTRE_DATA_PATH "$out/share/sartre/data" \
+              --suffix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath audioDlopenLibs}"
+            runHook postInstall
           '';
 
-          postFixup = ''
-            wrapProgram $out/bin/sartre \
-              --set SARTRE_DATA_PATH $out/data
-          '';
+          meta = with pkgs.lib; {
+            description = "Sartre";
+            homepage = "https://sartre.suvannossa.fi/";
+            platforms = platforms.linux;
+            mainProgram = "sartre";
+          };
+        };
+      in
+      {
+        formatter = pkgs.nixfmt;
 
+        packages = {
+          inherit sartre;
+          default = sartre;
         };
 
-        packages.app = {
-          type = "app";
-          program = "${self.packages.${system}.default}/bin/sartre";
+        checks = {
+          build = sartre;
         };
-      });
+
+        devShells.default = pkgs.mkShell {
+          packages = runtimeLibs ++ audioDlopenLibs ++ (with pkgs; [
+            emscripten
+            clang-tools
+          ]);
+          CPATH = sdlCpath;
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs ++ audioDlopenLibs);
+        };
+      }
+    );
 }
