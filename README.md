@@ -1,6 +1,9 @@
-Sartre - Inhometsän asukkaat
-===
+# Sartre
 
-## Asennus
+Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi.
 
-Lataa ja pura zip-tidosto julkaisujen alta.
+**Pelaa selaimessa: <https://sartre.suvannossa.fi/>**
+
+## Lataus
+
+Työpöytäversiot löytyvät [julkaisuista](https://github.com/teekuningas/sartre/releases/latest) — lataa ja pura zip-tiedosto.
