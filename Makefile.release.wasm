@@ -1,20 +1,41 @@
 EMCC = emcc
+EM_CACHE ?= /tmp/sartre-emscripten-cache
+export EM_CACHE
+
 CXXFLAGS = -O2 -s USE_SDL=2 -s USE_SDL_IMAGE=2 -s USE_SDL_MIXER=2 -s USE_SDL_TTF=2 --preload-file data --use-preload-plugins -s INITIAL_MEMORY=67108864
 SRCDIR = ./src
 OUTDIR = ./obj_wasm
+DISTDIR = ./dist/web
+PLAYDIR = $(DISTDIR)/play
 
 # Source files
 OBJ = main.cpp graphics.cpp engine.cpp game.cpp
+LANDING_FILES = src_wasm/index.html src_wasm/landing.css src_wasm/favicon.svg src_wasm/manifest.json src_wasm/robots.txt src_wasm/screenshot.png
 
-all: $(OUTDIR)/main.html
+.PHONY: all clean build_local serve
 
-$(OUTDIR)/main.html: $(addprefix $(SRCDIR)/, $(OBJ))
+all: $(DISTDIR)/index.html $(PLAYDIR)/index.html
+
+$(OUTDIR)/main.js: $(addprefix $(SRCDIR)/, $(OBJ))
 	mkdir -p $(OUTDIR)
-	$(EMCC) $(CXXFLAGS) $^ -o $@
+	$(EMCC) $(CXXFLAGS) $^ -o $(OUTDIR)/main.html
 
-# Clean target to remove generated files
+$(PLAYDIR)/index.html: $(OUTDIR)/main.js src_wasm/play.html src_wasm/virtual-pad.css src_wasm/virtual-pad.js
+	mkdir -p $(PLAYDIR)
+	cp src_wasm/play.html $(PLAYDIR)/index.html
+	cp src_wasm/virtual-pad.css $(PLAYDIR)/virtual-pad.css
+	cp src_wasm/virtual-pad.js $(PLAYDIR)/virtual-pad.js
+	cp $(OUTDIR)/main.js $(OUTDIR)/main.wasm $(OUTDIR)/main.data $(PLAYDIR)/
+
+$(DISTDIR)/index.html: $(LANDING_FILES)
+	mkdir -p $(DISTDIR)
+	cp $(LANDING_FILES) $(DISTDIR)/
+
+serve: all
+	python3 -m http.server 8081 --directory $(DISTDIR)
+
 clean:
-	rm -rf $(OUTDIR)
+	rm -rf $(OUTDIR) $(DISTDIR)
 
 build_local:
-	rm -f obj_wasm/* && EM_CACHE=${PWD}/.emscripten_cache make -f Makefile.release.wasm all
+	rm -rf $(OUTDIR) $(DISTDIR) && $(MAKE) -f Makefile.release.wasm all

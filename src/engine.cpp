@@ -9,6 +9,14 @@
 #include <iostream>
 
 WindowParams compute_window_params(bool fullscreen) {
+#ifdef __EMSCRIPTEN__
+  (void)fullscreen;
+  WindowParams wp;
+  wp.viewportSize = 1024;
+  wp.windowWidth = 1024;
+  wp.windowHeight = 1024;
+  return wp;
+#else
   SDL_DisplayMode DM;
   SDL_GetCurrentDisplayMode(0, &DM);
   int screenW = DM.w, screenH = DM.h;
@@ -18,6 +26,7 @@ WindowParams compute_window_params(bool fullscreen) {
   wp.windowWidth = fullscreen ? screenW : vp;
   wp.windowHeight = fullscreen ? screenH : vp;
   return wp;
+#endif
 }
 
 void shutdownEngine(RenderContext& context) {

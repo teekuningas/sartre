@@ -1,0 +1,19 @@
+{
+  "name": "Sartre",
+  "short_name": "Sartre",
+  "description": "Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi.",
+  "start_url": "./play/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121512",
+  "theme_color": "#121512",
+  "lang": "fi",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

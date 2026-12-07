@@ -97,6 +97,13 @@ void main_loop_iteration(GameLoopData* pdata) {
     data.lastTick = SDL_GetTicks();
     data.totalElapsed = 0;
     data.initialized = true;
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    EM_ASM({
+      if (window.sartreOnReady) window.sartreOnReady();
+    });
+    /* clang-format on */
+#endif
   }
 
   // 3) one frame of update & draw

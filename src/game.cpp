@@ -1,7 +1,81 @@
 #include "game.h"
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include <algorithm>  // for std::min, std::max
 #include <cmath>      // for fabs()
+
+namespace {
+bool g_virtualLeft = false;
+bool g_virtualRight = false;
+bool g_virtualJump = false;
+bool g_virtualJumpLatch = false;
+bool g_virtualConfirmLatch = false;
+bool g_virtualBackLatch = false;
+bool g_touchMode = false;
+#ifdef __EMSCRIPTEN__
+int g_lastUiMode = -1;
+#endif
+}  // namespace
+
+#ifdef __EMSCRIPTEN__
+static void unlock_sdl_web_audio() {
+  /* clang-format off */
+  EM_ASM({
+    try {
+      if (typeof SDL2 !== "undefined" && SDL2.audioContext && SDL2.audioContext.state === "suspended") {
+        SDL2.audioContext.resume();
+      }
+    } catch (e) {}
+  });
+  /* clang-format on */
+}
+
+extern "C" {
+EMSCRIPTEN_KEEPALIVE
+void sartre_set_virtual_key(int action, int is_down) {
+  bool down = (is_down != 0);
+  if (down) unlock_sdl_web_audio();
+  switch (action) {
+    case 0:  // LEFT
+      g_virtualLeft = down;
+      break;
+    case 1:  // RIGHT
+      g_virtualRight = down;
+      break;
+    case 2:  // JUMP (UP)
+      g_virtualJump = down;
+      if (down) g_virtualJumpLatch = true;
+      break;
+    case 3:  // CONFIRM (RETURN)
+      if (down) g_virtualConfirmLatch = true;
+      break;
+    case 4:  // BACK (ESCAPE)
+      if (down) g_virtualBackLatch = true;
+      break;
+    default:
+      break;
+  }
+}
+
+EMSCRIPTEN_KEEPALIVE
+void sartre_clear_virtual_keys(void) {
+  g_virtualLeft = false;
+  g_virtualRight = false;
+  g_virtualJump = false;
+  g_virtualJumpLatch = false;
+  g_virtualConfirmLatch = false;
+  g_virtualBackLatch = false;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void sartre_set_touch_mode(int enabled) {
+  g_touchMode = (enabled != 0);
+}
+}  // extern "C"
+#endif
 
 // --- AABB overlap test with optional extra margin on both axes ---
 static bool aabbOverlap(GLfloat x1, GLfloat y1, GLfloat w1, GLfloat h1, GLfloat x2, GLfloat y2,
@@ -219,15 +293,20 @@ void forest_update(GameStateForest &gameStateForest, RenderContext &context, Uin
   // 2) advance Sartre’s animation
   sartre.animIdx = (totalElapsed % 1000) / (1000 / sartre.animSize);
 
-  // 3) read keyboard for left/right/jump
+  // 3) read keyboard (and virtual touch pad on WebAssembly) for left/right/jump
   const Uint8 *keystate = SDL_GetKeyboardState(NULL);
-  if (keystate[SDL_SCANCODE_RIGHT] && sartre.x < MAP_WIDTH / 2 - sartre.width / 2) {
+  const bool moveRight = keystate[SDL_SCANCODE_RIGHT] || g_virtualRight;
+  const bool moveLeft = keystate[SDL_SCANCODE_LEFT] || g_virtualLeft;
+  const bool wantJump = keystate[SDL_SCANCODE_UP] || g_virtualJump || g_virtualJumpLatch;
+  g_virtualJumpLatch = false;
+
+  if (moveRight && sartre.x < MAP_WIDTH / 2 - sartre.width / 2) {
     sartre.x += deltaTime * SARTRE_VX;
   }
-  if (keystate[SDL_SCANCODE_LEFT] && sartre.x > -MAP_WIDTH / 2 + sartre.width / 2) {
+  if (moveLeft && sartre.x > -MAP_WIDTH / 2 + sartre.width / 2) {
     sartre.x -= deltaTime * SARTRE_VX;
   }
-  if (!sartre.jump && keystate[SDL_SCANCODE_UP]) {
+  if (!sartre.jump && wantJump) {
     sartre.jump = true;
     sartre.vy = SARTRE_JUMP_VELOCITY;
   }
@@ -381,7 +460,23 @@ void run_game_frame(GameLoopData &data) {
   }
 
   SDL_GL_SwapWindow(data.context.window);
-#ifndef __EMSCRIPTEN__
+#ifdef __EMSCRIPTEN__
+  int uiMode = 0;  // 0 = MENU, 1 = FOREST, 2 = FOREST_TEXT/ENDING
+  if (data.gameMode == FOREST) {
+    bool hasText = data.gameStateForest.endingMode ||
+                   (!data.gameStateForest.activeDescription.empty() &&
+                    SDL_GetTicks() < data.gameStateForest.descriptionEndTime);
+    uiMode = hasText ? 2 : 1;
+  }
+  if (uiMode != g_lastUiMode) {
+    g_lastUiMode = uiMode;
+    /* clang-format off */
+    EM_ASM({
+      if (window.sartreOnUiMode) window.sartreOnUiMode($0);
+    }, uiMode);
+    /* clang-format on */
+  }
+#else
   SDL_Delay(1);
 #endif
 }
@@ -409,6 +504,17 @@ void handle_events(GameLoopData &data, InputResult &inputResult) {
         break;
 
       case SDL_KEYDOWN:
+#ifdef __EMSCRIPTEN__
+        unlock_sdl_web_audio();
+        if (g_touchMode) {
+          g_touchMode = false;
+        }
+        /* clang-format off */
+        EM_ASM({
+          if (window.sartreOnPhysicalKeyboard) window.sartreOnPhysicalKeyboard();
+        });
+        /* clang-format on */
+#endif
         if (data.gameMode == MENU) {
           Uint32 now = SDL_GetTicks();
           if (now - data.gameStateMenu.lastCheatTime > 1000) {
@@ -452,8 +558,10 @@ void handle_events(GameLoopData &data, InputResult &inputResult) {
             inputResult.transitionTo = MENU;
             inputResult.transition = true;
           } else {
+#ifndef __EMSCRIPTEN__
             inputResult.transitionTo = EXIT;
             inputResult.transition = true;
+#endif
           }
         } else if (event.key.keysym.sym == SDLK_RETURN) {
           inputResult.confirm = true;
@@ -463,6 +571,22 @@ void handle_events(GameLoopData &data, InputResult &inputResult) {
           }
         }
         break;
+    }
+  }
+
+  if (g_virtualConfirmLatch) {
+    g_virtualConfirmLatch = false;
+    inputResult.confirm = true;
+    if (data.gameMode == MENU) {
+      inputResult.transitionTo = FOREST;
+      inputResult.transition = true;
+    }
+  }
+  if (g_virtualBackLatch) {
+    g_virtualBackLatch = false;
+    if (data.gameMode == FOREST) {
+      inputResult.transitionTo = MENU;
+      inputResult.transition = true;
     }
   }
 }
@@ -987,7 +1111,9 @@ void menu_draw(RenderContext &context, Textures &textures, GameStateMenu const &
   renderText(context, context.font, intro, white, context.textShaderProgram, context.textVAO,
              context.textVBO, 300.0f, 1300.0f, 40);
 
-  renderText(context, context.font, "Jatka näpsäyttämällä entteriä", white,
+  const std::string prompt =
+      g_touchMode ? "Aloita napauttamalla OK" : "Jatka näpsäyttämällä entteriä";
+  renderText(context, context.font, prompt, white,
              context.textShaderProgram, context.textVAO, context.textVBO, 600.0f, 500.0f, 0);
 
   if (state.cheatActive) {

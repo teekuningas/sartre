@@ -1,5 +1,6 @@
 obj/
 obj_wasm/
+dist/
 main
 *.orig
 .emscripten_cache

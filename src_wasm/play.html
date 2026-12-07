@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="robots" content="noindex, follow">
+    <meta name="theme-color" content="#121512">
+    <title>Sartre</title>
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+    <link rel="stylesheet" href="./virtual-pad.css">
+    <style>
+        :root {
+            --vp-accent: #e4decb;
+            --vp-accent-ink: #141814;
+            --vp-deck-bg: #121512;
+            --vp-surface: #1e231e;
+            --vp-surface-hi: #2b322b;
+            --vp-border: rgba(228, 222, 203, 0.28);
+            --vp-ink: #f1ede2;
+            --vp-muted: #9da49a;
+            --vp-font: Georgia, "Liberation Serif", serif;
+            --vp-canvas-aspect: 1 / 1;
+            --vp-aspect-num: 1;
+        }
+        .overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            padding: 24px;
+            text-align: center;
+            background: #121512;
+            color: #f1ede2;
+            z-index: 30;
+        }
+        .overlay.hidden {
+            display: none;
+        }
+        .overlay h1 {
+            margin: 0;
+            font-family: Georgia, "Liberation Serif", serif;
+            font-size: clamp(24px, 5vw, 42px);
+            font-weight: 400;
+            letter-spacing: 0.14em;
+            color: #e4decb;
+        }
+        .overlay p {
+            margin: 0;
+            max-width: 32rem;
+            line-height: 1.5;
+            color: #b8beb4;
+            font-size: 16px;
+        }
+        .progress-track {
+            width: min(300px, 75vw);
+            height: 7px;
+            border-radius: 4px;
+            background: #232923;
+            overflow: hidden;
+        }
+        .progress-fill {
+            width: 0%;
+            height: 100%;
+            background: #e4decb;
+            transition: width 120ms linear;
+        }
+        .source-link {
+            position: fixed;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            font-size: 13px;
+            color: #90998d;
+            text-decoration: none;
+        }
+        .source-link:hover {
+            color: #e4decb;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <main class="vp-stage" id="game-stage">
+        <div class="vp-canvas-wrap">
+            <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+        </div>
+    </main>
+
+    <div id="loading-overlay" class="overlay">
+        <h1>S A R T R E</h1>
+        <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <p id="status-text">Ladataan lehtoa...</p>
+        <a class="source-link" href="../">← Etusivu</a>
+    </div>
+
+    <script src="./virtual-pad.js"></script>
+    <script>
+        (function () {
+            var canvas = document.getElementById("canvas");
+            var stage = document.getElementById("game-stage");
+            var loadingOverlay = document.getElementById("loading-overlay");
+            var progressFill = document.getElementById("progress-fill");
+            var statusText = document.getElementById("status-text");
+
+            var ACTION_MAP = {
+                LEFT: 0,
+                RIGHT: 1,
+                JUMP: 2,
+                CONFIRM: 3,
+                BACK: 4
+            };
+
+            var wasmReady = false;
+
+            function syncTouchMode(isTouch) {
+                if (!wasmReady || !window.Module || !window.Module._sartre_set_touch_mode) return;
+                window.Module._sartre_set_touch_mode(isTouch ? 1 : 0);
+            }
+
+            function applyUiMode(mode) {
+                // 0 = MENU, 1 = FOREST, 2 = FOREST_TEXT/ENDING
+                if (mode === 0) {
+                    pad.updateView({
+                        showPause: false,
+                        leftDimmed: true,
+                        primaryBadge: "OK",
+                        primaryLabel: "Aloita",
+                        primaryHidden: false,
+                        secondaryBadge: "↑",
+                        secondaryLabel: "Hyppy",
+                        secondaryHidden: true,
+                        watching: false
+                    });
+                } else if (mode === 2) {
+                    pad.updateView({
+                        showPause: true,
+                        pauseLabel: "Valikko",
+                        leftDimmed: false,
+                        primaryBadge: "↑",
+                        primaryLabel: "Hyppy",
+                        primaryHidden: false,
+                        secondaryBadge: "OK",
+                        secondaryLabel: "Ohita",
+                        secondaryHidden: false,
+                        secondaryDimmed: false,
+                        watching: false
+                    });
+                } else {
+                    pad.updateView({
+                        showPause: true,
+                        pauseLabel: "Valikko",
+                        leftDimmed: false,
+                        primaryBadge: "↑",
+                        primaryLabel: "Hyppy",
+                        primaryHidden: false,
+                        secondaryBadge: "OK",
+                        secondaryLabel: "Ohita",
+                        secondaryHidden: false,
+                        secondaryDimmed: true,
+                        watching: false
+                    });
+                }
+            }
+
+            var currentMode = 0;
+
+            var pad = window.VirtualPad.create({
+                stage: stage,
+                leftMode: "lr",
+                primaryButton: { action: "PRIMARY", badge: "OK", label: "Aloita" },
+                secondaryButton: { action: "SECONDARY", badge: "OK", label: "Ohita" },
+                pauseAction: { action: "BACK", label: "Valikko" },
+                backHref: "../",
+                wakeLabel: "Ohjain",
+                onAction: function (action, down) {
+                    if (!wasmReady || !window.Module || !window.Module._sartre_set_virtual_key) return;
+                    var mapped = action;
+                    if (action === "PRIMARY") {
+                        mapped = (currentMode === 0) ? "CONFIRM" : "JUMP";
+                    } else if (action === "SECONDARY") {
+                        mapped = "CONFIRM";
+                    }
+                    var code = ACTION_MAP[mapped];
+                    if (typeof code === "number") {
+                        window.Module._sartre_set_virtual_key(code, down ? 1 : 0);
+                    }
+                },
+                onModeChange: function (isTouch) {
+                    syncTouchMode(isTouch);
+                }
+            });
+
+            applyUiMode(0);
+
+            window.sartreOnReady = function () {
+                wasmReady = true;
+                loadingOverlay.classList.add("hidden");
+                syncTouchMode(pad.isActive());
+                canvas.focus();
+                window.__sartreReady = true;
+            };
+
+            window.sartreOnUiMode = function (mode) {
+                currentMode = mode;
+                applyUiMode(mode);
+            };
+
+            window.sartreOnPhysicalKeyboard = function () {
+                pad.onPhysicalKeyboard();
+            };
+
+            window.__sartrePad = pad;
+
+            window.Module = {
+                canvas: canvas,
+                setStatus: function (text) {
+                    if (!text) return;
+                    var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+                    if (m) {
+                        var pct = Math.min(100, Math.round((parseFloat(m[2]) / parseFloat(m[4])) * 100));
+                        progressFill.style.width = pct + "%";
+                        statusText.textContent = "Ladataan lehtoa... " + pct + "%";
+                    } else {
+                        statusText.textContent = text;
+                    }
+                },
+                monitorRunDependencies: function (left) {
+                    if (left === 0) {
+                        progressFill.style.width = "100%";
+                    }
+                }
+            };
+        })();
+    </script>
+    <script src="./main.js"></script>
+</body>
+</html>

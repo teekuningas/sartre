@@ -1,110 +1,74 @@
 <!DOCTYPE html>
-<html>
+<html lang="fi">
 <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
-    <style>
-        body, html {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background-color: black; /* Set background to black for letterboxing */
-        }
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sartre</title>
+    <meta name="description" content="Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi. Ilmainen selainpeli tietokoneelle ja puhelimelle.">
+    <meta name="theme-color" content="#111411">
 
-        canvas {
-            display: block;
-            margin: 0 auto; /* Center horizontally */
-        }
-    </style>
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Sartre">
+    <meta property="og:description" content="Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi.">
+    <meta property="og:image" content="./screenshot.png">
+    <meta property="og:locale" content="fi_FI">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Sartre">
+    <meta name="twitter:description" content="Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi.">
+    <meta name="twitter:image" content="./screenshot.png">
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="stylesheet" href="./landing.css">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "name": "Sartre",
+      "description": "Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi.",
+      "genre": ["Platformer", "Indie"],
+      "gamePlatform": ["Web Browser", "Mobile Web", "Windows", "Linux", "macOS"],
+      "operatingSystem": "Web, Windows, Linux, macOS",
+      "applicationCategory": "Game",
+      "inLanguage": ["fi"],
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      }
+    }
+    </script>
 </head>
 <body>
+    <div class="wrap">
+        <header class="site-header">
+            <a class="brand" href="./">
+                <h1 class="brand-title">S A R T R E</h1>
+            </a>
+        </header>
 
-    <div id="mobile-unsupported-message" style="display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: black; color: white; font-family: sans-serif; font-size: 24px; text-align: center; padding-top: 20%;">
-        <p>This game is not supported on mobile devices. Please open it on a desktop computer (Linux, macOS, or Windows).</p>
+        <main class="main-stage">
+            <section class="hero">
+                <div class="hero-copy">
+                    <p class="hero-lead">
+                        Jean-Paul Sartre istuu metsän keskellä ja yrittää saada kirjansa valmiiksi.
+                    </p>
+                    <div class="cta-row">
+                        <a class="btn btn-primary" href="./play/">▶ Astu lehtoon</a>
+                    </div>
+                </div>
+
+                <a class="hero-media" href="./play/" aria-label="Käynnistä Sartre-peli selaimessa">
+                    <img src="./screenshot.png" alt="Sartre" width="800" height="800" loading="eager">
+                </a>
+            </section>
+        </main>
+
+        <footer class="site-footer">
+            <span>Sartre</span>
+        </footer>
     </div>
-
-    <!-- Create the canvas that the C++ code will draw into -->
-    <canvas id="canvas" oncontextmenu="event.preventDefault()" width="2048" height="2048" style="display: none;"></canvas>
-
-    <script type='text/javascript'>
-        // Function to detect true mobile (phone/tablet) and touch-only devices
-        function isMobileDevice() {
-          // 1) Modern Client Hints (Chrome 89+, Edge, etc.)
-          if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
-            return navigator.userAgentData.mobile;
-          }
-
-          // 2) UA‐string sniffing for true phones & tablets
-          const ua = (navigator.userAgent || "").toLowerCase();
-          if (/android.*mobile/.test(ua) ||
-              /iphone|ipod/.test(ua) ||
-              /windows phone|webos|blackberry|bb10|opera mini/.test(ua) ||
-              /ipad/.test(ua)
-             ) {
-            return true;
-          }
-
-          // 3) CSS pointer media‐query for coarse pointers (most phones/tablets)
-          if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
-            return true;
-          }
-
-          // 4) Fallback: assume desktop
-          return false;
-        }
-
-        // Function to resize the canvas while maintaining the aspect ratio
-        function resizeCanvas() {
-            const canvas = document.getElementById('canvas');
-            if (!canvas) return; // Ensure canvas exists before trying to access it
-            const windowWidth = window.innerWidth;
-            const windowHeight = window.innerHeight;
-
-            const aspectRatio = 2048 / 2048;
-
-            let newWidth, newHeight;
-            if (windowWidth / windowHeight > aspectRatio) {
-                newHeight = windowHeight;
-                newWidth = newHeight * aspectRatio;
-            } else {
-                newWidth = windowWidth;
-                newHeight = newWidth / aspectRatio;
-            }
-
-            canvas.style.width = newWidth + 'px';
-            canvas.style.height = newHeight + 'px';
-        }
-
-        // Emscripten Module object
-        var Module = {
-            canvas: document.getElementById('canvas') // This will be set when the script runs
-        };
-
-        // Run this logic once the DOM is fully loaded
-        document.addEventListener('DOMContentLoaded', function() {
-            const canvas = document.getElementById('canvas');
-            const mobileMessage = document.getElementById('mobile-unsupported-message');
-
-            if (!isMobileDevice()) {
-                if (canvas) canvas.style.display = 'block';
-                if (mobileMessage) mobileMessage.style.display = 'none';
-            } else {
-                if (canvas) canvas.style.display = 'none';
-                if (mobileMessage) mobileMessage.style.display = 'block';
-            }
-
-            // Initial canvas size adjustment
-            resizeCanvas();
-        });
-
-        // Resize the canvas on window resize events
-        window.addEventListener('resize', resizeCanvas, false);
-
-    </script>
-
-    <!-- Add the JavaScript glue code (main.js) as generated by Emscripten -->
-    <script src="main.js"></script>
 </body>
 </html>
